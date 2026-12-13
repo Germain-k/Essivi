@@ -1,11 +1,25 @@
-fastapi>=0.115
-uvicorn[standard]>=0.32
-sqlalchemy>=2.0
-psycopg[binary]>=3.2
-alembic>=1.14
-pydantic-settings>=2.6
-python-multipart>=0.0.12
-
-# Tests
-pytest>=8.3
-httpx>=0.28
+# Dépendances d'exécution (Python >= 3.12). Versions épinglées, vérifiées sur PyPI.
+# Compatible Windows, Linux et macOS : uvloop n'est installé que hors Windows (il n'existe pas pour Windows).
+fastapi==0.165.0
+starlette==1.10.0
+uvicorn==0.54.0
+httptools==0.9.0
+watchfiles==1.3.0
+websockets==17.4
+PyYAML==6.0.4
+uvloop==0.23.0; sys_platform != "win32" and sys_platform != "cygwin" and platform_python_implementation != "PyPy"
+pydantic==2.14.4
+email-validator==2.4.0
+pydantic-settings==2.16.3
+sqlalchemy==2.1.9
+greenlet==3.5.6
+alembic==1.20.1
+asyncpg==0.32.0
+aiosqlite==0.22.1
+pyjwt==2.15.1
+pwdlib[argon2]==0.4.2
+argon2-cffi==25.1.0
+pyotp==2.12.2
+cryptography==50.0.2
+httpx==0.29.0
+python-dotenv==1.2.4
