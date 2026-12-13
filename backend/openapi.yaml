@@ -1,0 +1,6435 @@
+openapi: 3.1.0
+info:
+  title: ESSIVIVI-Sarl API
+  description: 'API de gestion et de reporting des ventes de boissons d''**ESSIVIVI-Sarl** : référentiels
+    (zones, produits),
+
+    clients et points de dépôt, commandes, livraisons (dépôts) et paiements, stock, tableaux de bord et
+    journal d''audit.
+
+
+    ## Authentification en deux étapes
+
+    1. `POST /auth/login` (identifiant + mot de passe) renvoie un `challenge_token` et envoie un code
+    à usage unique.
+
+    2. `POST /auth/2fa/verify` (`challenge_token` + code) renvoie un `access_token` (court) et un `refresh_token`.
+
+    3. Les requêtes protégées envoient l''en-tête `Authorization: Bearer <access_token>`.
+
+    4. `POST /auth/refresh` échange le `refresh_token` contre de nouveaux jetons (rotation à chaque appel).
+
+
+    Un compte est verrouillé temporairement après plusieurs échecs de connexion (HTTP 423) ; les codes
+    à usage unique
+
+    ont un nombre d''essais limité (HTTP 429 avec en-tête `Retry-After`).
+
+
+    ## Rôles et droits
+
+    Quatre rôles : `admin`, `manager`, `delivery_agent` (agent livreur) et `client`. Chaque opération
+    indique les
+
+    **droits requis** (champ `x-permissions`) et les **rôles autorisés** (champ `x-roles`). Les droits
+    sont relus en base
+
+    à chaque requête. Au-delà du droit, le périmètre de données s''applique : un agent ne voit que ses
+    livraisons, un
+
+    client que ses propres données.
+
+
+    ## Format des erreurs
+
+    Toutes les erreurs ont la même forme :
+
+
+    ```json
+
+    {"error": {"code": "validation_error", "message": "Données invalides", "details": [{"field": "quantity",
+    "message": "..."}]}}
+
+    ```
+
+
+    ## Pagination
+
+    Les listes acceptent `limit` (1 à 100, défaut 50) et `offset`, et renvoient `items`, `total`, `limit`,
+    `offset`.
+
+    '
+  version: 1.0.0
+  contact:
+    name: ESSIVIVI-Sarl
+paths:
+  /api/v1/auth/login:
+    post:
+      tags:
+      - Authentification
+      summary: 'Étape 1 : mot de passe'
+      operationId: login_api_v1_auth_login_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginIn'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChallengeOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: &id001
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+        '429':
+          description: Trop de tentatives ; voir l'en-tête `Retry-After` (`too_many_requests`).
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/auth/2fa/verify:
+    post:
+      tags:
+      - Authentification
+      summary: 'Étape 2 : code 2FA'
+      operationId: verify_2fa_api_v1_auth_2fa_verify_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TwoFactorIn'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+        '429':
+          description: Trop de tentatives ; voir l'en-tête `Retry-After` (`too_many_requests`).
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/auth/2fa/resend:
+    post:
+      tags:
+      - Authentification
+      summary: Renvoyer le code 2FA
+      operationId: resend_2fa_api_v1_auth_2fa_resend_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResendIn'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChallengeOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+        '429':
+          description: Trop de tentatives ; voir l'en-tête `Retry-After` (`too_many_requests`).
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/auth/refresh:
+    post:
+      tags:
+      - Authentification
+      summary: Renouveler les jetons
+      operationId: refresh_api_v1_auth_refresh_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshIn'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+        '429':
+          description: Trop de tentatives ; voir l'en-tête `Retry-After` (`too_many_requests`).
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/auth/logout:
+    post:
+      tags:
+      - Authentification
+      summary: Se déconnecter (session courante)
+      operationId: logout_api_v1_auth_logout_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshIn'
+        required: true
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+        '429':
+          description: Trop de tentatives ; voir l'en-tête `Retry-After` (`too_many_requests`).
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/auth/logout-all:
+    post:
+      tags:
+      - Authentification
+      summary: Se déconnecter de toutes les sessions
+      operationId: logout_all_api_v1_auth_logout_all_post
+      responses:
+        '204':
+          description: Successful Response
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '429':
+          description: Trop de tentatives ; voir l'en-tête `Retry-After` (`too_many_requests`).
+          content:
+            application/json:
+              schema: *id001
+      security:
+      - HTTPBearer: []
+      description: Tout utilisateur authentifié.
+  /api/v1/auth/change-password:
+    post:
+      tags:
+      - Authentification
+      summary: Changer son mot de passe
+      operationId: change_password_api_v1_auth_change_password_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordIn'
+        required: true
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+        '429':
+          description: Trop de tentatives ; voir l'en-tête `Retry-After` (`too_many_requests`).
+          content:
+            application/json:
+              schema: *id001
+      security:
+      - HTTPBearer: []
+      description: Tout utilisateur authentifié.
+  /api/v1/auth/password-reset/request:
+    post:
+      tags:
+      - Authentification
+      summary: Demander la réinitialisation du mot de passe
+      operationId: password_reset_request_api_v1_auth_password_reset_request_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetRequestIn'
+        required: true
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+        '429':
+          description: Trop de tentatives ; voir l'en-tête `Retry-After` (`too_many_requests`).
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/auth/password-reset/confirm:
+    post:
+      tags:
+      - Authentification
+      summary: Confirmer la réinitialisation du mot de passe
+      operationId: password_reset_confirm_api_v1_auth_password_reset_confirm_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetConfirmIn'
+        required: true
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+        '429':
+          description: Trop de tentatives ; voir l'en-tête `Retry-After` (`too_many_requests`).
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/auth/totp/enroll:
+    post:
+      tags:
+      - Authentification
+      summary: 'Activer le TOTP : générer le secret'
+      operationId: totp_enroll_api_v1_auth_totp_enroll_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TotpEnrollOut'
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '429':
+          description: Trop de tentatives ; voir l'en-tête `Retry-After` (`too_many_requests`).
+          content:
+            application/json:
+              schema: *id001
+      security:
+      - HTTPBearer: []
+      description: Tout utilisateur authentifié.
+  /api/v1/auth/totp/confirm:
+    post:
+      tags:
+      - Authentification
+      summary: 'Activer le TOTP : confirmer par un code'
+      operationId: totp_confirm_api_v1_auth_totp_confirm_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TotpConfirmIn'
+        required: true
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+        '429':
+          description: Trop de tentatives ; voir l'en-tête `Retry-After` (`too_many_requests`).
+          content:
+            application/json:
+              schema: *id001
+      security:
+      - HTTPBearer: []
+      description: Tout utilisateur authentifié.
+  /api/v1/auth/totp/disable:
+    post:
+      tags:
+      - Authentification
+      summary: Désactiver le TOTP
+      operationId: totp_disable_api_v1_auth_totp_disable_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TotpDisableIn'
+        required: true
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+        '429':
+          description: Trop de tentatives ; voir l'en-tête `Retry-After` (`too_many_requests`).
+          content:
+            application/json:
+              schema: *id001
+      security:
+      - HTTPBearer: []
+      description: Tout utilisateur authentifié.
+  /api/v1/auth/register-client:
+    post:
+      tags:
+      - Authentification
+      summary: Auto-inscription d'un client (validation par l'entreprise requise)
+      operationId: register_client_api_v1_auth_register_client_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterClientIn'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+        '429':
+          description: Trop de tentatives ; voir l'en-tête `Retry-After` (`too_many_requests`).
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/auth/me:
+    get:
+      tags:
+      - Authentification
+      summary: Profil et droits de l'utilisateur connecté
+      operationId: me_api_v1_auth_me_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeOut'
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '429':
+          description: Trop de tentatives ; voir l'en-tête `Retry-After` (`too_many_requests`).
+          content:
+            application/json:
+              schema: *id001
+      security:
+      - HTTPBearer: []
+      description: Tout utilisateur authentifié.
+  /api/v1/users:
+    get:
+      tags:
+      - Utilisateurs et agents
+      summary: Lister les utilisateurs
+      operationId: list_users_api_v1_users_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 100
+          - type: 'null'
+          title: Q
+      - name: role
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/Role'
+          - type: 'null'
+          title: Role
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/UserStatus'
+          - type: 'null'
+          title: Status
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 1000000
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageOut_UserOut_'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - user:read
+      x-roles:
+      - admin
+      - manager
+      description: '**Droits requis** : `user:read`. **Rôles** : `admin`, `manager`.'
+    post:
+      tags:
+      - Utilisateurs et agents
+      summary: Créer un utilisateur
+      operationId: create_user_api_v1_users_post
+      security:
+      - HTTPBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreateIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserCreatedOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - user:manage
+      x-roles:
+      - admin
+      description: '**Droits requis** : `user:manage`. **Rôles** : `admin`.'
+  /api/v1/users/{user_id}:
+    get:
+      tags:
+      - Utilisateurs et agents
+      summary: Détail d'un utilisateur
+      operationId: get_user_api_v1_users__user_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: User Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - user:read
+      x-roles:
+      - admin
+      - manager
+      description: '**Droits requis** : `user:read`. **Rôles** : `admin`, `manager`.'
+    patch:
+      tags:
+      - Utilisateurs et agents
+      summary: Modifier un utilisateur
+      operationId: update_user_api_v1_users__user_id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: User Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserUpdateIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - user:manage
+      x-roles:
+      - admin
+      description: '**Droits requis** : `user:manage`. **Rôles** : `admin`.'
+  /api/v1/users/{user_id}/block:
+    post:
+      tags:
+      - Utilisateurs et agents
+      summary: Bloquer un utilisateur
+      operationId: block_user_api_v1_users__user_id__block_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: User Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - user:manage
+      x-roles:
+      - admin
+      description: '**Droits requis** : `user:manage`. **Rôles** : `admin`.'
+  /api/v1/users/{user_id}/unblock:
+    post:
+      tags:
+      - Utilisateurs et agents
+      summary: Débloquer un utilisateur
+      operationId: unblock_user_api_v1_users__user_id__unblock_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: User Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - user:manage
+      x-roles:
+      - admin
+      description: '**Droits requis** : `user:manage`. **Rôles** : `admin`.'
+  /api/v1/users/{user_id}/reset-password:
+    post:
+      tags:
+      - Utilisateurs et agents
+      summary: Réinitialiser le mot de passe d'un utilisateur
+      operationId: reset_password_api_v1_users__user_id__reset_password_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: User Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TemporaryPasswordOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - user:manage
+      x-roles:
+      - admin
+      description: '**Droits requis** : `user:manage`. **Rôles** : `admin`.'
+  /api/v1/users/{user_id}/reset-2fa:
+    post:
+      tags:
+      - Utilisateurs et agents
+      summary: Réinitialiser la 2FA d'un utilisateur
+      operationId: reset_2fa_api_v1_users__user_id__reset_2fa_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: User Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - user:manage
+      x-roles:
+      - admin
+      description: '**Droits requis** : `user:manage`. **Rôles** : `admin`.'
+  /api/v1/users/{user_id}/revoke-sessions:
+    post:
+      tags:
+      - Utilisateurs et agents
+      summary: Révoquer les sessions d'un utilisateur
+      operationId: revoke_sessions_api_v1_users__user_id__revoke_sessions_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: User Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - user:manage
+      x-roles:
+      - admin
+      description: '**Droits requis** : `user:manage`. **Rôles** : `admin`.'
+  /api/v1/agents:
+    get:
+      tags:
+      - Utilisateurs et agents
+      summary: Lister les agents livreurs
+      operationId: list_agents_api_v1_agents_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 1000000
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageOut_AgentOut_'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - agent:read
+      x-roles:
+      - admin
+      - manager
+      - delivery_agent
+      description: '**Droits requis** : `agent:read`. **Rôles** : `admin`, `manager`, `delivery_agent`.'
+  /api/v1/agents/me:
+    get:
+      tags:
+      - Utilisateurs et agents
+      summary: Fiche de l'agent connecté
+      operationId: my_agent_api_v1_agents_me_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentOut'
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+      security:
+      - HTTPBearer: []
+      x-permissions:
+        mode: all
+        permissions:
+        - agent:read
+      x-roles:
+      - admin
+      - manager
+      - delivery_agent
+      description: '**Droits requis** : `agent:read`. **Rôles** : `admin`, `manager`, `delivery_agent`.'
+  /api/v1/agents/{agent_id}:
+    get:
+      tags:
+      - Utilisateurs et agents
+      summary: Détail d'un agent
+      operationId: get_agent_api_v1_agents__agent_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: agent_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Agent Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - agent:read
+      x-roles:
+      - admin
+      - manager
+      - delivery_agent
+      description: '**Droits requis** : `agent:read`. **Rôles** : `admin`, `manager`, `delivery_agent`.'
+    patch:
+      tags:
+      - Utilisateurs et agents
+      summary: Modifier un agent
+      operationId: update_agent_api_v1_agents__agent_id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: agent_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Agent Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentUpdateIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - agent:manage
+      x-roles:
+      - admin
+      description: '**Droits requis** : `agent:manage`. **Rôles** : `admin`.'
+  /api/v1/zones:
+    get:
+      tags:
+      - Référentiels
+      summary: Lister les zones
+      operationId: list_zones_api_v1_zones_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/ZoneOut'
+                type: array
+                title: Response List Zones Api V1 Zones Get
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+      security:
+      - HTTPBearer: []
+      x-permissions:
+        mode: all
+        permissions:
+        - zone:read
+      x-roles:
+      - admin
+      - manager
+      - delivery_agent
+      description: '**Droits requis** : `zone:read`. **Rôles** : `admin`, `manager`, `delivery_agent`.'
+    post:
+      tags:
+      - Référentiels
+      summary: Créer une zone
+      operationId: create_zone_api_v1_zones_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ZoneIn'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ZoneOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      security:
+      - HTTPBearer: []
+      x-permissions:
+        mode: all
+        permissions:
+        - zone:manage
+      x-roles:
+      - admin
+      description: '**Droits requis** : `zone:manage`. **Rôles** : `admin`.'
+  /api/v1/zones/{zone_id}:
+    patch:
+      tags:
+      - Référentiels
+      summary: Modifier une zone
+      operationId: update_zone_api_v1_zones__zone_id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: zone_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Zone Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ZoneUpdateIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ZoneOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - zone:manage
+      x-roles:
+      - admin
+      description: '**Droits requis** : `zone:manage`. **Rôles** : `admin`.'
+    delete:
+      tags:
+      - Référentiels
+      summary: Supprimer une zone
+      operationId: delete_zone_api_v1_zones__zone_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: zone_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Zone Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - zone:manage
+      x-roles:
+      - admin
+      description: '**Droits requis** : `zone:manage`. **Rôles** : `admin`.'
+  /api/v1/products:
+    get:
+      tags:
+      - Référentiels
+      summary: Lister les produits
+      operationId: list_products_api_v1_products_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 100
+          - type: 'null'
+          title: Q
+      - name: category
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/ProductCategory'
+          - type: 'null'
+          title: Category
+      - name: low_stock_only
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Low Stock Only
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 1000000
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageOut_Union_ProductPublicOut__ProductStaffOut__'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - product:read
+      x-roles:
+      - admin
+      - manager
+      - delivery_agent
+      - client
+      description: '**Droits requis** : `product:read`. **Rôles** : `admin`, `manager`, `delivery_agent`,
+        `client`.'
+    post:
+      tags:
+      - Référentiels
+      summary: Créer un produit
+      operationId: create_product_api_v1_products_post
+      security:
+      - HTTPBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductStaffOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - product:manage
+      x-roles:
+      - admin
+      description: '**Droits requis** : `product:manage`. **Rôles** : `admin`.'
+  /api/v1/products/{product_id}:
+    get:
+      tags:
+      - Référentiels
+      summary: Détail d'un produit
+      operationId: get_product_api_v1_products__product_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: product_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Product Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                anyOf:
+                - $ref: '#/components/schemas/ProductPublicOut'
+                - $ref: '#/components/schemas/ProductStaffOut'
+                title: Response Get Product Api V1 Products  Product Id  Get
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - product:read
+      x-roles:
+      - admin
+      - manager
+      - delivery_agent
+      - client
+      description: '**Droits requis** : `product:read`. **Rôles** : `admin`, `manager`, `delivery_agent`,
+        `client`.'
+    patch:
+      tags:
+      - Référentiels
+      summary: Modifier un produit
+      operationId: update_product_api_v1_products__product_id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: product_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Product Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductUpdateIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductStaffOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - product:manage
+      x-roles:
+      - admin
+      description: '**Droits requis** : `product:manage`. **Rôles** : `admin`.'
+  /api/v1/clients:
+    get:
+      tags:
+      - Clients
+      summary: Lister les clients
+      operationId: list_clients_api_v1_clients_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 100
+          - type: 'null'
+          title: Q
+      - name: zone_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Zone Id
+      - name: agent_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Agent Id
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/ClientStatus'
+          - type: 'null'
+          title: Status
+      - name: client_type
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/ClientType'
+          - type: 'null'
+          title: Client Type
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 1000000
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageOut_ClientOut_'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - client:read
+      x-roles:
+      - admin
+      - manager
+      - delivery_agent
+      - client
+      description: '**Droits requis** : `client:read`. **Rôles** : `admin`, `manager`, `delivery_agent`,
+        `client`.'
+    post:
+      tags:
+      - Clients
+      summary: Créer un client
+      operationId: create_client_api_v1_clients_post
+      security:
+      - HTTPBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClientIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - client:create
+      x-roles:
+      - admin
+      - manager
+      - delivery_agent
+      description: '**Droits requis** : `client:create`. **Rôles** : `admin`, `manager`, `delivery_agent`.'
+  /api/v1/clients/{client_id}:
+    get:
+      tags:
+      - Clients
+      summary: Détail d'un client
+      operationId: get_client_api_v1_clients__client_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: client_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Client Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - client:read
+      x-roles:
+      - admin
+      - manager
+      - delivery_agent
+      - client
+      description: '**Droits requis** : `client:read`. **Rôles** : `admin`, `manager`, `delivery_agent`,
+        `client`.'
+    patch:
+      tags:
+      - Clients
+      summary: Modifier un client
+      operationId: update_client_api_v1_clients__client_id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: client_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Client Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClientUpdateIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - client:update
+      x-roles:
+      - admin
+      - manager
+      - delivery_agent
+      - client
+      description: '**Droits requis** : `client:update`. **Rôles** : `admin`, `manager`, `delivery_agent`,
+        `client`.'
+  /api/v1/clients/{client_id}/validate:
+    post:
+      tags:
+      - Clients
+      summary: Valider un client (inscription)
+      operationId: validate_client_api_v1_clients__client_id__validate_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: client_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Client Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - client:validate
+      x-roles:
+      - admin
+      - manager
+      description: '**Droits requis** : `client:validate`. **Rôles** : `admin`, `manager`.'
+  /api/v1/clients/{client_id}/suspend:
+    post:
+      tags:
+      - Clients
+      summary: Suspendre un client
+      operationId: suspend_client_api_v1_clients__client_id__suspend_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: client_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Client Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - client:validate
+      x-roles:
+      - admin
+      - manager
+      description: '**Droits requis** : `client:validate`. **Rôles** : `admin`, `manager`.'
+  /api/v1/clients/{client_id}/depot-points:
+    get:
+      tags:
+      - Clients
+      summary: Lister les points de dépôt d'un client
+      operationId: list_depot_points_api_v1_clients__client_id__depot_points_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: client_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Client Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DepotPointOut'
+                title: Response List Depot Points Api V1 Clients  Client Id  Depot Points Get
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - client:read
+      x-roles:
+      - admin
+      - manager
+      - delivery_agent
+      - client
+      description: '**Droits requis** : `client:read`. **Rôles** : `admin`, `manager`, `delivery_agent`,
+        `client`.'
+    post:
+      tags:
+      - Clients
+      summary: Ajouter un point de dépôt
+      operationId: add_depot_point_api_v1_clients__client_id__depot_points_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: client_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Client Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DepotPointIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DepotPointOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - client:update
+      x-roles:
+      - admin
+      - manager
+      - delivery_agent
+      - client
+      description: '**Droits requis** : `client:update`. **Rôles** : `admin`, `manager`, `delivery_agent`,
+        `client`.'
+  /api/v1/clients/{client_id}/depot-points/{point_id}:
+    patch:
+      tags:
+      - Clients
+      summary: Modifier un point de dépôt
+      operationId: update_depot_point_api_v1_clients__client_id__depot_points__point_id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: client_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Client Id
+      - name: point_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Point Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DepotPointUpdateIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DepotPointOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - client:update
+      x-roles:
+      - admin
+      - manager
+      - delivery_agent
+      - client
+      description: '**Droits requis** : `client:update`. **Rôles** : `admin`, `manager`, `delivery_agent`,
+        `client`.'
+  /api/v1/orders:
+    get:
+      tags:
+      - Commandes
+      summary: Lister les commandes
+      operationId: list_orders_api_v1_orders_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: status_
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/OrderStatus'
+          - type: 'null'
+          title: 'Status '
+      - name: client_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Client Id
+      - name: agent_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Agent Id
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 1000000
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageOut_OrderOut_'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - order:read
+      x-roles:
+      - admin
+      - manager
+      - delivery_agent
+      - client
+      description: '**Droits requis** : `order:read`. **Rôles** : `admin`, `manager`, `delivery_agent`,
+        `client`.'
+    post:
+      tags:
+      - Commandes
+      summary: Créer une commande
+      operationId: create_order_api_v1_orders_post
+      security:
+      - HTTPBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - order:create
+      x-roles:
+      - admin
+      - manager
+      - delivery_agent
+      - client
+      description: '**Droits requis** : `order:create`. **Rôles** : `admin`, `manager`, `delivery_agent`,
+        `client`.'
+  /api/v1/orders/{order_id}:
+    get:
+      tags:
+      - Commandes
+      summary: Détail d'une commande
+      operationId: get_order_api_v1_orders__order_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Order Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - order:read
+      x-roles:
+      - admin
+      - manager
+      - delivery_agent
+      - client
+      description: '**Droits requis** : `order:read`. **Rôles** : `admin`, `manager`, `delivery_agent`,
+        `client`.'
+  /api/v1/orders/{order_id}/confirm:
+    post:
+      tags:
+      - Commandes
+      summary: Confirmer une commande
+      operationId: confirm_order_api_v1_orders__order_id__confirm_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Order Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - order:confirm
+      x-roles:
+      - admin
+      - manager
+      description: '**Droits requis** : `order:confirm`. **Rôles** : `admin`, `manager`.'
+  /api/v1/orders/{order_id}/assign:
+    post:
+      tags:
+      - Commandes
+      summary: Affecter une commande à un agent
+      operationId: assign_order_api_v1_orders__order_id__assign_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Order Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - order:assign
+      x-roles:
+      - admin
+      - manager
+      description: '**Droits requis** : `order:assign`. **Rôles** : `admin`, `manager`.'
+  /api/v1/orders/{order_id}/cancel:
+    post:
+      tags:
+      - Commandes
+      summary: Annuler une commande
+      operationId: cancel_order_api_v1_orders__order_id__cancel_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Order Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - order:cancel
+      x-roles:
+      - admin
+      - manager
+      - client
+      description: '**Droits requis** : `order:cancel`. **Rôles** : `admin`, `manager`, `client`.'
+  /api/v1/deliveries:
+    get:
+      tags:
+      - Livraisons et paiements
+      summary: Lister les livraisons
+      operationId: list_deliveries_api_v1_deliveries_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: from
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: From
+      - name: to
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: To
+      - name: agent_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Agent Id
+      - name: client_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Client Id
+      - name: depot_point_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Depot Point Id
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/DeliveryStatus'
+          - type: 'null'
+          title: Status
+      - name: unpaid_only
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Unpaid Only
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 1000000
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageOut_DeliveryOut_'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - delivery:read
+      x-roles:
+      - admin
+      - manager
+      - delivery_agent
+      - client
+      description: '**Droits requis** : `delivery:read`. **Rôles** : `admin`, `manager`, `delivery_agent`,
+        `client`.'
+    post:
+      tags:
+      - Livraisons et paiements
+      summary: Enregistrer un dépôt (idempotent grâce à client_ref)
+      operationId: create_delivery_api_v1_deliveries_post
+      security:
+      - HTTPBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeliveryIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliveryOut'
+        '200':
+          description: 'client_ref déjà enregistré : la livraison existante est renvoyée'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: any
+        permissions:
+        - delivery:create
+        - delivery:create_for_agent
+      x-roles:
+      - admin
+      - manager
+      - delivery_agent
+      description: '**Droits requis** : `delivery:create` **ou** `delivery:create_for_agent`. **Rôles**
+        : `admin`, `manager`, `delivery_agent`.'
+  /api/v1/deliveries/{delivery_id}:
+    get:
+      tags:
+      - Livraisons et paiements
+      summary: Détail d'une livraison
+      operationId: get_delivery_api_v1_deliveries__delivery_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: delivery_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Delivery Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliveryOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - delivery:read
+      x-roles:
+      - admin
+      - manager
+      - delivery_agent
+      - client
+      description: '**Droits requis** : `delivery:read`. **Rôles** : `admin`, `manager`, `delivery_agent`,
+        `client`.'
+  /api/v1/deliveries/{delivery_id}/cancel:
+    post:
+      tags:
+      - Livraisons et paiements
+      summary: Annuler une livraison
+      operationId: cancel_delivery_api_v1_deliveries__delivery_id__cancel_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: delivery_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Delivery Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliveryOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - delivery:cancel
+      x-roles:
+      - admin
+      - manager
+      description: '**Droits requis** : `delivery:cancel`. **Rôles** : `admin`, `manager`.'
+  /api/v1/deliveries/{delivery_id}/payments:
+    get:
+      tags:
+      - Livraisons et paiements
+      summary: Lister les paiements d'une livraison
+      operationId: list_payments_api_v1_deliveries__delivery_id__payments_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: delivery_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Delivery Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PaymentOut'
+                title: Response List Payments Api V1 Deliveries  Delivery Id  Payments Get
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - payment:read
+      x-roles:
+      - admin
+      - manager
+      - delivery_agent
+      - client
+      description: '**Droits requis** : `payment:read`. **Rôles** : `admin`, `manager`, `delivery_agent`,
+        `client`.'
+    post:
+      tags:
+      - Livraisons et paiements
+      summary: Enregistrer un paiement
+      operationId: add_payment_api_v1_deliveries__delivery_id__payments_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: delivery_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Delivery Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - payment:create
+      x-roles:
+      - admin
+      - manager
+      - delivery_agent
+      description: '**Droits requis** : `payment:create`. **Rôles** : `admin`, `manager`, `delivery_agent`.'
+  /api/v1/stock/movements:
+    get:
+      tags:
+      - Stock
+      summary: Lister les mouvements de stock
+      operationId: list_movements_api_v1_stock_movements_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: product_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Product Id
+      - name: movement_type
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/StockMovementType'
+          - type: 'null'
+          title: Movement Type
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 1000000
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageOut_StockMovementOut_'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - stock:read
+      x-roles:
+      - admin
+      - manager
+      description: '**Droits requis** : `stock:read`. **Rôles** : `admin`, `manager`.'
+    post:
+      tags:
+      - Stock
+      summary: Enregistrer un mouvement de stock
+      operationId: record_movement_api_v1_stock_movements_post
+      security:
+      - HTTPBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StockMovementIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockMovementResultOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Ressource introuvable (`not_found`).
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflit avec une donnée existante (`conflict`).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - stock:manage
+      x-roles:
+      - admin
+      - manager
+      description: '**Droits requis** : `stock:manage`. **Rôles** : `admin`, `manager`.'
+  /api/v1/dashboard/summary:
+    get:
+      tags:
+      - Tableau de bord
+      summary: Synthèse des ventes
+      operationId: summary_api_v1_dashboard_summary_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: from
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          description: 'Début (inclus), défaut : 1er du mois'
+          title: From
+        description: 'Début (inclus), défaut : 1er du mois'
+      - name: to
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          description: 'Fin (incluse), défaut : aujourd''hui'
+          title: To
+        description: 'Fin (incluse), défaut : aujourd''hui'
+      - name: agent_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Agent Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesSummaryOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: any
+        permissions:
+        - dashboard:read
+        - dashboard:read_own
+      x-roles:
+      - admin
+      - manager
+      - delivery_agent
+      description: '**Droits requis** : `dashboard:read` **ou** `dashboard:read_own`. **Rôles** : `admin`,
+        `manager`, `delivery_agent`.'
+  /api/v1/dashboard/deliveries:
+    get:
+      tags:
+      - Tableau de bord
+      summary: 'Tableau des dépôts : agent, client, adresse, GPS, quantités, montants, heure'
+      operationId: deliveries_api_v1_dashboard_deliveries_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: from
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          description: 'Début (inclus), défaut : 1er du mois'
+          title: From
+        description: 'Début (inclus), défaut : 1er du mois'
+      - name: to
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          description: 'Fin (incluse), défaut : aujourd''hui'
+          title: To
+        description: 'Fin (incluse), défaut : aujourd''hui'
+      - name: agent_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Agent Id
+      - name: client_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Client Id
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/DeliveryStatus'
+          - type: 'null'
+          default: validated
+          title: Status
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 1000000
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageOut_DeliveryRowOut_'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: any
+        permissions:
+        - dashboard:read
+        - dashboard:read_own
+      x-roles:
+      - admin
+      - manager
+      - delivery_agent
+      description: '**Droits requis** : `dashboard:read` **ou** `dashboard:read_own`. **Rôles** : `admin`,
+        `manager`, `delivery_agent`.'
+  /api/v1/dashboard/top-depot-points:
+    get:
+      tags:
+      - Tableau de bord
+      summary: Points de dépôt les plus rentables
+      operationId: top_depot_points_api_v1_dashboard_top_depot_points_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: from
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          description: 'Début (inclus), défaut : 1er du mois'
+          title: From
+        description: 'Début (inclus), défaut : 1er du mois'
+      - name: to
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          description: 'Fin (incluse), défaut : aujourd''hui'
+          title: To
+        description: 'Fin (incluse), défaut : aujourd''hui'
+      - name: criterion
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/RankingCriterion'
+          default: margin
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 10
+          title: Limit
+      - name: agent_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Agent Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopDepotPointsOut'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: any
+        permissions:
+        - dashboard:read
+        - dashboard:read_own
+      x-roles:
+      - admin
+      - manager
+      - delivery_agent
+      description: '**Droits requis** : `dashboard:read` **ou** `dashboard:read_own`. **Rôles** : `admin`,
+        `manager`, `delivery_agent`.'
+  /api/v1/dashboard/agents:
+    get:
+      tags:
+      - Tableau de bord
+      summary: Performance et classement des agents
+      operationId: agents_api_v1_dashboard_agents_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: from
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          description: 'Début (inclus), défaut : 1er du mois'
+          title: From
+        description: 'Début (inclus), défaut : 1er du mois'
+      - name: to
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          description: 'Fin (incluse), défaut : aujourd''hui'
+          title: To
+        description: 'Fin (incluse), défaut : aujourd''hui'
+      - name: agent_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Agent Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AgentStatOut'
+                title: Response Agents Api V1 Dashboard Agents Get
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: any
+        permissions:
+        - dashboard:read
+        - dashboard:read_own
+      x-roles:
+      - admin
+      - manager
+      - delivery_agent
+      description: '**Droits requis** : `dashboard:read` **ou** `dashboard:read_own`. **Rôles** : `admin`,
+        `manager`, `delivery_agent`.'
+  /api/v1/dashboard/sales-by-category:
+    get:
+      tags:
+      - Tableau de bord
+      summary: Ventes par catégorie de produit
+      operationId: sales_by_category_api_v1_dashboard_sales_by_category_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: from
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          description: 'Début (inclus), défaut : 1er du mois'
+          title: From
+        description: 'Début (inclus), défaut : 1er du mois'
+      - name: to
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          description: 'Fin (incluse), défaut : aujourd''hui'
+          title: To
+        description: 'Fin (incluse), défaut : aujourd''hui'
+      - name: agent_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Agent Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CategoryStatOut'
+                title: Response Sales By Category Api V1 Dashboard Sales By Category Get
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: any
+        permissions:
+        - dashboard:read
+        - dashboard:read_own
+      x-roles:
+      - admin
+      - manager
+      - delivery_agent
+      description: '**Droits requis** : `dashboard:read` **ou** `dashboard:read_own`. **Rôles** : `admin`,
+        `manager`, `delivery_agent`.'
+  /api/v1/dashboard/map:
+    get:
+      tags:
+      - Tableau de bord
+      summary: Points de dépôt géolocalisés
+      operationId: map_points_api_v1_dashboard_map_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: from
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          description: 'Début (inclus), défaut : 1er du mois'
+          title: From
+        description: 'Début (inclus), défaut : 1er du mois'
+      - name: to
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          description: 'Fin (incluse), défaut : aujourd''hui'
+          title: To
+        description: 'Fin (incluse), défaut : aujourd''hui'
+      - name: agent_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Agent Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MapPointOut'
+                title: Response Map Points Api V1 Dashboard Map Get
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: any
+        permissions:
+        - dashboard:read
+        - dashboard:read_own
+      x-roles:
+      - admin
+      - manager
+      - delivery_agent
+      description: '**Droits requis** : `dashboard:read` **ou** `dashboard:read_own`. **Rôles** : `admin`,
+        `manager`, `delivery_agent`.'
+  /api/v1/audit-logs:
+    get:
+      tags:
+      - Audit
+      summary: Consulter le journal d'audit
+      operationId: list_logs_api_v1_audit_logs_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: user_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: User Id
+      - name: action
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 80
+          - type: 'null'
+          title: Action
+      - name: entity_type
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 50
+          - type: 'null'
+          title: Entity Type
+      - name: from
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: From
+      - name: to
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: To
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 1000000
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageOut_AuditLogOut_'
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Non authentifié ou jeton invalide/expiré (`authentication_required`, `invalid_token`,
+            `invalid_credentials`).
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Droit insuffisant, compte désactivé/en attente ou changement de mot de passe requis
+            (`permission_denied`...).
+          content:
+            application/json:
+              schema: *id001
+      x-permissions:
+        mode: all
+        permissions:
+        - audit:read
+      x-roles:
+      - admin
+      description: '**Droits requis** : `audit:read`. **Rôles** : `admin`.'
+  /health:
+    get:
+      tags:
+      - Santé
+      summary: Health
+      operationId: health_health_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+  /health/ready:
+    get:
+      tags:
+      - Santé
+      summary: Ready
+      operationId: ready_health_ready_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Données invalides (`validation_error`) ou règle métier violée (`business_rule_violation`).
+          content:
+            application/json:
+              schema: *id001
+components:
+  schemas:
+    AgentOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        agent_code:
+          type: string
+          title: Agent Code
+        user_id:
+          type: string
+          format: uuid
+          title: User Id
+        full_name:
+          type: string
+          title: Full Name
+        phone:
+          type: string
+          title: Phone
+        zone_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Zone Id
+        vehicle:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Vehicle
+        monthly_target:
+          type: integer
+          title: Monthly Target
+        active:
+          type: boolean
+          title: Active
+      type: object
+      required:
+      - id
+      - agent_code
+      - user_id
+      - full_name
+      - phone
+      - zone_id
+      - vehicle
+      - monthly_target
+      - active
+      title: AgentOut
+    AgentStatOut:
+      properties:
+        agent_id:
+          type: string
+          format: uuid
+          title: Agent Id
+        agent_code:
+          type: string
+          title: Agent Code
+        full_name:
+          type: string
+          title: Full Name
+        delivery_count:
+          type: integer
+          title: Delivery Count
+        clients_visited:
+          type: integer
+          title: Clients Visited
+        revenue:
+          type: integer
+          title: Revenue
+        collected:
+          type: integer
+          title: Collected
+        gap:
+          type: integer
+          title: Gap
+        quantity:
+          type: integer
+          title: Quantity
+        monthly_target:
+          type: integer
+          title: Monthly Target
+        target_for_period:
+          type: integer
+          title: Target For Period
+        target_achievement_pct:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Target Achievement Pct
+      type: object
+      required:
+      - agent_id
+      - agent_code
+      - full_name
+      - delivery_count
+      - clients_visited
+      - revenue
+      - collected
+      - gap
+      - quantity
+      - monthly_target
+      - target_for_period
+      - target_achievement_pct
+      title: AgentStatOut
+    AgentUpdateIn:
+      properties:
+        zone_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Zone Id
+        vehicle:
+          anyOf:
+          - type: string
+            maxLength: 100
+          - type: 'null'
+          title: Vehicle
+        monthly_target:
+          anyOf:
+          - type: integer
+            maximum: 1000000000000.0
+            minimum: 0.0
+          - type: 'null'
+          title: Monthly Target
+        active:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Active
+      additionalProperties: false
+      type: object
+      title: AgentUpdateIn
+    AssignIn:
+      properties:
+        agent_id:
+          type: string
+          format: uuid
+          title: Agent Id
+      additionalProperties: false
+      type: object
+      required:
+      - agent_id
+      title: AssignIn
+    AuditLogOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        user_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: User Id
+        action:
+          type: string
+          title: Action
+        entity_type:
+          type: string
+          title: Entity Type
+        entity_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Entity Id
+        details:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Details
+        ip_address:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Ip Address
+        created_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Created At
+      type: object
+      required:
+      - id
+      - user_id
+      - action
+      - entity_type
+      - entity_id
+      - details
+      - ip_address
+      - created_at
+      title: AuditLogOut
+    CancelIn:
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+          minLength: 3
+          title: Reason
+      additionalProperties: false
+      type: object
+      required:
+      - reason
+      title: CancelIn
+    CategoryStatOut:
+      properties:
+        category:
+          $ref: '#/components/schemas/ProductCategory'
+        quantity:
+          type: integer
+          title: Quantity
+        revenue:
+          type: integer
+          title: Revenue
+      type: object
+      required:
+      - category
+      - quantity
+      - revenue
+      title: CategoryStatOut
+    ChallengeOut:
+      properties:
+        challenge_token:
+          type: string
+          title: Challenge Token
+        method:
+          $ref: '#/components/schemas/TwoFactorMethod'
+        expires_in:
+          type: integer
+          title: Expires In
+      type: object
+      required:
+      - challenge_token
+      - method
+      - expires_in
+      title: ChallengeOut
+    ChangePasswordIn:
+      properties:
+        current_password:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Current Password
+        new_password:
+          type: string
+          maxLength: 128
+          minLength: 8
+          title: New Password
+      additionalProperties: false
+      type: object
+      required:
+      - current_password
+      - new_password
+      title: ChangePasswordIn
+    ClientIn:
+      properties:
+        business_name:
+          type: string
+          maxLength: 200
+          minLength: 2
+          title: Business Name
+        phone:
+          type: string
+          maxLength: 20
+          minLength: 8
+          title: Phone
+        client_type:
+          $ref: '#/components/schemas/ClientType'
+          default: bar
+        manager_name:
+          anyOf:
+          - type: string
+            maxLength: 150
+          - type: 'null'
+          title: Manager Name
+        email:
+          anyOf:
+          - type: string
+            format: email
+          - type: 'null'
+          title: Email
+        zone_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Zone Id
+        agent_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Agent Id
+        address:
+          anyOf:
+          - type: string
+            maxLength: 300
+            minLength: 3
+          - type: 'null'
+          title: Address
+        landmark:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Landmark
+        latitude:
+          anyOf:
+          - type: number
+            maximum: 90.0
+            minimum: -90.0
+          - type: 'null'
+          title: Latitude
+        longitude:
+          anyOf:
+          - type: number
+            maximum: 180.0
+            minimum: -180.0
+          - type: 'null'
+          title: Longitude
+      additionalProperties: false
+      type: object
+      required:
+      - business_name
+      - phone
+      title: ClientIn
+    ClientOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        business_name:
+          type: string
+          title: Business Name
+        phone:
+          type: string
+          title: Phone
+        client_type:
+          $ref: '#/components/schemas/ClientType'
+        manager_name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Manager Name
+        email:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Email
+        zone_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Zone Id
+        agent_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Agent Id
+        status:
+          $ref: '#/components/schemas/ClientStatus'
+        created_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Created At
+      type: object
+      required:
+      - id
+      - business_name
+      - phone
+      - client_type
+      - manager_name
+      - email
+      - zone_id
+      - agent_id
+      - status
+      - created_at
+      title: ClientOut
+    ClientStatus:
+      type: string
+      enum:
+      - active
+      - pending
+      - suspended
+      title: ClientStatus
+    ClientType:
+      type: string
+      enum:
+      - bar
+      - restaurant
+      - cafeteria
+      - other
+      title: ClientType
+    ClientUpdateIn:
+      properties:
+        business_name:
+          anyOf:
+          - type: string
+            maxLength: 200
+            minLength: 2
+          - type: 'null'
+          title: Business Name
+        client_type:
+          anyOf:
+          - $ref: '#/components/schemas/ClientType'
+          - type: 'null'
+        manager_name:
+          anyOf:
+          - type: string
+            maxLength: 150
+          - type: 'null'
+          title: Manager Name
+        email:
+          anyOf:
+          - type: string
+            format: email
+          - type: 'null'
+          title: Email
+        zone_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Zone Id
+        agent_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Agent Id
+      additionalProperties: false
+      type: object
+      title: ClientUpdateIn
+    DeliveryIn:
+      properties:
+        client_ref:
+          type: string
+          maxLength: 64
+          minLength: 8
+          pattern: ^[A-Za-z0-9_\-]+$
+          title: Client Ref
+        client_id:
+          type: string
+          format: uuid
+          title: Client Id
+        depot_point_id:
+          type: string
+          format: uuid
+          title: Depot Point Id
+        lines:
+          items:
+            $ref: '#/components/schemas/DeliveryLineIn'
+          type: array
+          maxItems: 100
+          title: Lines
+          default: []
+        latitude:
+          anyOf:
+          - type: number
+            maximum: 90.0
+            minimum: -90.0
+          - type: 'null'
+          title: Latitude
+        longitude:
+          anyOf:
+          - type: number
+            maximum: 180.0
+            minimum: -180.0
+          - type: 'null'
+          title: Longitude
+        order_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Order Id
+        delivered_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Delivered At
+        discount:
+          type: integer
+          maximum: 1000000000000.0
+          minimum: 0.0
+          title: Discount
+          default: 0
+        payment:
+          anyOf:
+          - $ref: '#/components/schemas/PaymentIn'
+          - type: 'null'
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 1000
+          - type: 'null'
+          title: Notes
+        agent_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Agent Id
+      additionalProperties: false
+      type: object
+      required:
+      - client_ref
+      - client_id
+      - depot_point_id
+      title: DeliveryIn
+    DeliveryLineIn:
+      properties:
+        product_id:
+          type: string
+          format: uuid
+          title: Product Id
+        quantity:
+          type: integer
+          maximum: 100000.0
+          minimum: 1.0
+          title: Quantity
+      additionalProperties: false
+      type: object
+      required:
+      - product_id
+      - quantity
+      title: DeliveryLineIn
+    DeliveryLineOut:
+      properties:
+        product_id:
+          type: string
+          format: uuid
+          title: Product Id
+        quantity:
+          type: integer
+          title: Quantity
+        unit_price:
+          type: integer
+          title: Unit Price
+        unit_cost:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Unit Cost
+      type: object
+      required:
+      - product_id
+      - quantity
+      - unit_price
+      title: DeliveryLineOut
+    DeliveryOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        client_ref:
+          type: string
+          title: Client Ref
+        order_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Order Id
+        agent_id:
+          type: string
+          format: uuid
+          title: Agent Id
+        client_id:
+          type: string
+          format: uuid
+          title: Client Id
+        depot_point_id:
+          type: string
+          format: uuid
+          title: Depot Point Id
+        delivered_at:
+          type: string
+          format: date-time
+          title: Delivered At
+        latitude:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Latitude
+        longitude:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Longitude
+        gps_distance_m:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Gps Distance M
+        gps_flagged:
+          type: boolean
+          title: Gps Flagged
+        subtotal:
+          type: integer
+          title: Subtotal
+        discount:
+          type: integer
+          title: Discount
+        total:
+          type: integer
+          title: Total
+        amount_paid:
+          type: integer
+          title: Amount Paid
+        balance_due:
+          type: integer
+          title: Balance Due
+        quantity:
+          type: integer
+          title: Quantity
+        status:
+          $ref: '#/components/schemas/DeliveryStatus'
+        notes:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Notes
+        cancel_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cancel Reason
+        lines:
+          items:
+            $ref: '#/components/schemas/DeliveryLineOut'
+          type: array
+          title: Lines
+        created_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Created At
+      type: object
+      required:
+      - id
+      - client_ref
+      - order_id
+      - agent_id
+      - client_id
+      - depot_point_id
+      - delivered_at
+      - latitude
+      - longitude
+      - gps_distance_m
+      - gps_flagged
+      - subtotal
+      - discount
+      - total
+      - amount_paid
+      - balance_due
+      - quantity
+      - status
+      - notes
+      - cancel_reason
+      - lines
+      - created_at
+      title: DeliveryOut
+    DeliveryRowOut:
+      properties:
+        delivery_id:
+          type: string
+          format: uuid
+          title: Delivery Id
+        agent_code:
+          type: string
+          title: Agent Code
+        agent_name:
+          type: string
+          title: Agent Name
+        client_name:
+          type: string
+          title: Client Name
+        client_phone:
+          type: string
+          title: Client Phone
+        address:
+          type: string
+          title: Address
+        latitude:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Latitude
+        longitude:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Longitude
+        quantity:
+          type: integer
+          title: Quantity
+        drinks:
+          items:
+            type: string
+          type: array
+          title: Drinks
+        total:
+          type: integer
+          title: Total
+        amount_paid:
+          type: integer
+          title: Amount Paid
+        balance_due:
+          type: integer
+          title: Balance Due
+        delivered_at:
+          type: string
+          format: date-time
+          title: Delivered At
+        status:
+          $ref: '#/components/schemas/DeliveryStatus'
+        gps_flagged:
+          type: boolean
+          title: Gps Flagged
+      type: object
+      required:
+      - delivery_id
+      - agent_code
+      - agent_name
+      - client_name
+      - client_phone
+      - address
+      - latitude
+      - longitude
+      - quantity
+      - drinks
+      - total
+      - amount_paid
+      - balance_due
+      - delivered_at
+      - status
+      - gps_flagged
+      title: DeliveryRowOut
+    DeliveryStatus:
+      type: string
+      enum:
+      - validated
+      - cancelled
+      title: DeliveryStatus
+    DepotPointIn:
+      properties:
+        address:
+          type: string
+          maxLength: 300
+          minLength: 3
+          title: Address
+        landmark:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Landmark
+        latitude:
+          anyOf:
+          - type: number
+            maximum: 90.0
+            minimum: -90.0
+          - type: 'null'
+          title: Latitude
+        longitude:
+          anyOf:
+          - type: number
+            maximum: 180.0
+            minimum: -180.0
+          - type: 'null'
+          title: Longitude
+        zone_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Zone Id
+      additionalProperties: false
+      type: object
+      required:
+      - address
+      title: DepotPointIn
+    DepotPointOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        client_id:
+          type: string
+          format: uuid
+          title: Client Id
+        address:
+          type: string
+          title: Address
+        landmark:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Landmark
+        latitude:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Latitude
+        longitude:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Longitude
+        zone_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Zone Id
+      type: object
+      required:
+      - id
+      - client_id
+      - address
+      - landmark
+      - latitude
+      - longitude
+      - zone_id
+      title: DepotPointOut
+    DepotPointStatOut:
+      properties:
+        depot_point_id:
+          type: string
+          format: uuid
+          title: Depot Point Id
+        client_id:
+          type: string
+          format: uuid
+          title: Client Id
+        business_name:
+          type: string
+          title: Business Name
+        address:
+          type: string
+          title: Address
+        latitude:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Latitude
+        longitude:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Longitude
+        delivery_count:
+          type: integer
+          title: Delivery Count
+        revenue:
+          type: integer
+          title: Revenue
+        collected:
+          type: integer
+          title: Collected
+        margin:
+          type: integer
+          title: Margin
+      type: object
+      required:
+      - depot_point_id
+      - client_id
+      - business_name
+      - address
+      - latitude
+      - longitude
+      - delivery_count
+      - revenue
+      - collected
+      - margin
+      title: DepotPointStatOut
+    DepotPointUpdateIn:
+      properties:
+        address:
+          anyOf:
+          - type: string
+            maxLength: 300
+            minLength: 3
+          - type: 'null'
+          title: Address
+        landmark:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Landmark
+        latitude:
+          anyOf:
+          - type: number
+            maximum: 90.0
+            minimum: -90.0
+          - type: 'null'
+          title: Latitude
+        longitude:
+          anyOf:
+          - type: number
+            maximum: 180.0
+            minimum: -180.0
+          - type: 'null'
+          title: Longitude
+      additionalProperties: false
+      type: object
+      title: DepotPointUpdateIn
+    LoginIn:
+      properties:
+        identifier:
+          type: string
+          maxLength: 254
+          minLength: 3
+          title: Identifier
+        password:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Password
+      additionalProperties: false
+      type: object
+      required:
+      - identifier
+      - password
+      title: LoginIn
+    MapPointOut:
+      properties:
+        depot_point_id:
+          type: string
+          format: uuid
+          title: Depot Point Id
+        business_name:
+          type: string
+          title: Business Name
+        address:
+          type: string
+          title: Address
+        latitude:
+          type: number
+          title: Latitude
+        longitude:
+          type: number
+          title: Longitude
+        revenue:
+          type: integer
+          title: Revenue
+        delivery_count:
+          type: integer
+          title: Delivery Count
+      type: object
+      required:
+      - depot_point_id
+      - business_name
+      - address
+      - latitude
+      - longitude
+      - revenue
+      - delivery_count
+      title: MapPointOut
+    MeOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        phone:
+          type: string
+          title: Phone
+        email:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Email
+        full_name:
+          type: string
+          title: Full Name
+        role:
+          $ref: '#/components/schemas/Role'
+        status:
+          $ref: '#/components/schemas/UserStatus'
+        must_change_password:
+          type: boolean
+          title: Must Change Password
+        totp_enabled:
+          type: boolean
+          title: Totp Enabled
+        last_login_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Last Login At
+        created_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Created At
+        permissions:
+          items:
+            type: string
+          type: array
+          title: Permissions
+        agent_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Agent Id
+        client_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Client Id
+      type: object
+      required:
+      - id
+      - phone
+      - email
+      - full_name
+      - role
+      - status
+      - must_change_password
+      - totp_enabled
+      - last_login_at
+      - created_at
+      - permissions
+      title: MeOut
+    OrderChannel:
+      type: string
+      enum:
+      - client_app
+      - agent_app
+      - back_office
+      title: OrderChannel
+    OrderIn:
+      properties:
+        client_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Client Id
+        depot_point_id:
+          type: string
+          format: uuid
+          title: Depot Point Id
+        lines:
+          items:
+            $ref: '#/components/schemas/OrderLineIn'
+          type: array
+          maxItems: 100
+          minItems: 1
+          title: Lines
+        requested_for:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Requested For
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 1000
+          - type: 'null'
+          title: Notes
+      additionalProperties: false
+      type: object
+      required:
+      - depot_point_id
+      - lines
+      title: OrderIn
+    OrderLineIn:
+      properties:
+        product_id:
+          type: string
+          format: uuid
+          title: Product Id
+        quantity:
+          type: integer
+          maximum: 100000.0
+          minimum: 1.0
+          title: Quantity
+      additionalProperties: false
+      type: object
+      required:
+      - product_id
+      - quantity
+      title: OrderLineIn
+    OrderLineOut:
+      properties:
+        product_id:
+          type: string
+          format: uuid
+          title: Product Id
+        quantity:
+          type: integer
+          title: Quantity
+        unit_price:
+          type: integer
+          title: Unit Price
+      type: object
+      required:
+      - product_id
+      - quantity
+      - unit_price
+      title: OrderLineOut
+    OrderOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        client_id:
+          type: string
+          format: uuid
+          title: Client Id
+        depot_point_id:
+          type: string
+          format: uuid
+          title: Depot Point Id
+        agent_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Agent Id
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        channel:
+          $ref: '#/components/schemas/OrderChannel'
+        requested_for:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Requested For
+        notes:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Notes
+        total:
+          type: integer
+          title: Total
+        lines:
+          items:
+            $ref: '#/components/schemas/OrderLineOut'
+          type: array
+          title: Lines
+        created_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Created At
+      type: object
+      required:
+      - id
+      - client_id
+      - depot_point_id
+      - agent_id
+      - status
+      - channel
+      - requested_for
+      - notes
+      - total
+      - lines
+      - created_at
+      title: OrderOut
+    OrderStatus:
+      type: string
+      enum:
+      - pending
+      - confirmed
+      - assigned
+      - delivered
+      - cancelled
+      title: OrderStatus
+    PageOut_AgentOut_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AgentOut'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        limit:
+          type: integer
+          title: Limit
+        offset:
+          type: integer
+          title: Offset
+      type: object
+      required:
+      - items
+      - total
+      - limit
+      - offset
+      title: PageOut[AgentOut]
+    PageOut_AuditLogOut_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AuditLogOut'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        limit:
+          type: integer
+          title: Limit
+        offset:
+          type: integer
+          title: Offset
+      type: object
+      required:
+      - items
+      - total
+      - limit
+      - offset
+      title: PageOut[AuditLogOut]
+    PageOut_ClientOut_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ClientOut'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        limit:
+          type: integer
+          title: Limit
+        offset:
+          type: integer
+          title: Offset
+      type: object
+      required:
+      - items
+      - total
+      - limit
+      - offset
+      title: PageOut[ClientOut]
+    PageOut_DeliveryOut_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/DeliveryOut'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        limit:
+          type: integer
+          title: Limit
+        offset:
+          type: integer
+          title: Offset
+      type: object
+      required:
+      - items
+      - total
+      - limit
+      - offset
+      title: PageOut[DeliveryOut]
+    PageOut_DeliveryRowOut_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/DeliveryRowOut'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        limit:
+          type: integer
+          title: Limit
+        offset:
+          type: integer
+          title: Offset
+      type: object
+      required:
+      - items
+      - total
+      - limit
+      - offset
+      title: PageOut[DeliveryRowOut]
+    PageOut_OrderOut_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/OrderOut'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        limit:
+          type: integer
+          title: Limit
+        offset:
+          type: integer
+          title: Offset
+      type: object
+      required:
+      - items
+      - total
+      - limit
+      - offset
+      title: PageOut[OrderOut]
+    PageOut_StockMovementOut_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/StockMovementOut'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        limit:
+          type: integer
+          title: Limit
+        offset:
+          type: integer
+          title: Offset
+      type: object
+      required:
+      - items
+      - total
+      - limit
+      - offset
+      title: PageOut[StockMovementOut]
+    PageOut_Union_ProductPublicOut__ProductStaffOut__:
+      properties:
+        items:
+          items:
+            anyOf:
+            - $ref: '#/components/schemas/ProductPublicOut'
+            - $ref: '#/components/schemas/ProductStaffOut'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        limit:
+          type: integer
+          title: Limit
+        offset:
+          type: integer
+          title: Offset
+      type: object
+      required:
+      - items
+      - total
+      - limit
+      - offset
+      title: PageOut[Union[ProductPublicOut, ProductStaffOut]]
+    PageOut_UserOut_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/UserOut'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        limit:
+          type: integer
+          title: Limit
+        offset:
+          type: integer
+          title: Offset
+      type: object
+      required:
+      - items
+      - total
+      - limit
+      - offset
+      title: PageOut[UserOut]
+    PasswordResetConfirmIn:
+      properties:
+        identifier:
+          type: string
+          maxLength: 254
+          minLength: 3
+          title: Identifier
+        code:
+          type: string
+          maxLength: 6
+          minLength: 6
+          pattern: ^\d{6}$
+          title: Code
+        new_password:
+          type: string
+          maxLength: 128
+          minLength: 8
+          title: New Password
+      additionalProperties: false
+      type: object
+      required:
+      - identifier
+      - code
+      - new_password
+      title: PasswordResetConfirmIn
+    PasswordResetRequestIn:
+      properties:
+        identifier:
+          type: string
+          maxLength: 254
+          minLength: 3
+          title: Identifier
+      additionalProperties: false
+      type: object
+      required:
+      - identifier
+      title: PasswordResetRequestIn
+    PaymentIn:
+      properties:
+        amount:
+          type: integer
+          maximum: 1000000000000.0
+          minimum: 1.0
+          title: Amount
+        method:
+          $ref: '#/components/schemas/PaymentMethod'
+        reference:
+          anyOf:
+          - type: string
+            maxLength: 100
+          - type: 'null'
+          title: Reference
+      additionalProperties: false
+      type: object
+      required:
+      - amount
+      - method
+      title: PaymentIn
+    PaymentMethod:
+      type: string
+      enum:
+      - cash
+      - tmoney
+      - flooz
+      - other
+      title: PaymentMethod
+    PaymentOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        delivery_id:
+          type: string
+          format: uuid
+          title: Delivery Id
+        amount:
+          type: integer
+          title: Amount
+        method:
+          $ref: '#/components/schemas/PaymentMethod'
+        reference:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Reference
+        received_by:
+          type: string
+          format: uuid
+          title: Received By
+        paid_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Paid At
+      type: object
+      required:
+      - id
+      - delivery_id
+      - amount
+      - method
+      - reference
+      - received_by
+      - paid_at
+      title: PaymentOut
+    ProductCategory:
+      type: string
+      enum:
+      - beer
+      - soft_drink
+      - water
+      - juice
+      - wine
+      - spirit
+      - other
+      title: ProductCategory
+    ProductIn:
+      properties:
+        sku:
+          type: string
+          maxLength: 50
+          minLength: 2
+          title: Sku
+        name:
+          type: string
+          maxLength: 150
+          minLength: 2
+          title: Name
+        category:
+          $ref: '#/components/schemas/ProductCategory'
+        brand:
+          anyOf:
+          - type: string
+            maxLength: 100
+          - type: 'null'
+          title: Brand
+        format:
+          anyOf:
+          - type: string
+            maxLength: 50
+          - type: 'null'
+          title: Format
+        cost_price:
+          type: integer
+          maximum: 1000000000000.0
+          minimum: 0.0
+          title: Cost Price
+        sale_price:
+          type: integer
+          maximum: 1000000000000.0
+          minimum: 0.0
+          title: Sale Price
+        min_stock:
+          type: integer
+          maximum: 1000000.0
+          minimum: 0.0
+          title: Min Stock
+          default: 0
+      additionalProperties: false
+      type: object
+      required:
+      - sku
+      - name
+      - category
+      - cost_price
+      - sale_price
+      title: ProductIn
+    ProductPublicOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        sku:
+          type: string
+          title: Sku
+        name:
+          type: string
+          title: Name
+        brand:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Brand
+        category:
+          $ref: '#/components/schemas/ProductCategory'
+        format:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Format
+        sale_price:
+          type: integer
+          title: Sale Price
+        active:
+          type: boolean
+          title: Active
+        in_stock:
+          type: boolean
+          title: In Stock
+      type: object
+      required:
+      - id
+      - sku
+      - name
+      - brand
+      - category
+      - format
+      - sale_price
+      - active
+      - in_stock
+      title: ProductPublicOut
+      description: 'Vue exposée aux livreurs et aux clients : jamais de prix d''achat ni de quantité exacte.'
+    ProductStaffOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        sku:
+          type: string
+          title: Sku
+        name:
+          type: string
+          title: Name
+        brand:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Brand
+        category:
+          $ref: '#/components/schemas/ProductCategory'
+        format:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Format
+        sale_price:
+          type: integer
+          title: Sale Price
+        active:
+          type: boolean
+          title: Active
+        in_stock:
+          type: boolean
+          title: In Stock
+        cost_price:
+          type: integer
+          title: Cost Price
+        stock_quantity:
+          type: integer
+          title: Stock Quantity
+        min_stock:
+          type: integer
+          title: Min Stock
+        low_stock:
+          type: boolean
+          title: Low Stock
+      type: object
+      required:
+      - id
+      - sku
+      - name
+      - brand
+      - category
+      - format
+      - sale_price
+      - active
+      - in_stock
+      - cost_price
+      - stock_quantity
+      - min_stock
+      - low_stock
+      title: ProductStaffOut
+    ProductUpdateIn:
+      properties:
+        name:
+          anyOf:
+          - type: string
+            maxLength: 150
+            minLength: 2
+          - type: 'null'
+          title: Name
+        category:
+          anyOf:
+          - $ref: '#/components/schemas/ProductCategory'
+          - type: 'null'
+        brand:
+          anyOf:
+          - type: string
+            maxLength: 100
+          - type: 'null'
+          title: Brand
+        format:
+          anyOf:
+          - type: string
+            maxLength: 50
+          - type: 'null'
+          title: Format
+        cost_price:
+          anyOf:
+          - type: integer
+            maximum: 1000000000000.0
+            minimum: 0.0
+          - type: 'null'
+          title: Cost Price
+        sale_price:
+          anyOf:
+          - type: integer
+            maximum: 1000000000000.0
+            minimum: 0.0
+          - type: 'null'
+          title: Sale Price
+        min_stock:
+          anyOf:
+          - type: integer
+            maximum: 1000000.0
+            minimum: 0.0
+          - type: 'null'
+          title: Min Stock
+        active:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Active
+      additionalProperties: false
+      type: object
+      title: ProductUpdateIn
+    RankingCriterion:
+      type: string
+      enum:
+      - revenue
+      - margin
+      - collected
+      title: RankingCriterion
+    RefreshIn:
+      properties:
+        refresh_token:
+          type: string
+          maxLength: 200
+          minLength: 20
+          title: Refresh Token
+      additionalProperties: false
+      type: object
+      required:
+      - refresh_token
+      title: RefreshIn
+    RegisterClientIn:
+      properties:
+        business_name:
+          type: string
+          maxLength: 200
+          minLength: 2
+          title: Business Name
+        manager_name:
+          type: string
+          maxLength: 150
+          minLength: 2
+          title: Manager Name
+        phone:
+          type: string
+          maxLength: 20
+          minLength: 8
+          title: Phone
+        email:
+          anyOf:
+          - type: string
+            format: email
+          - type: 'null'
+          title: Email
+        password:
+          type: string
+          maxLength: 128
+          minLength: 8
+          title: Password
+        client_type:
+          $ref: '#/components/schemas/ClientType'
+          default: bar
+        address:
+          type: string
+          maxLength: 300
+          minLength: 3
+          title: Address
+        landmark:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Landmark
+        latitude:
+          anyOf:
+          - type: number
+            maximum: 90.0
+            minimum: -90.0
+          - type: 'null'
+          title: Latitude
+        longitude:
+          anyOf:
+          - type: number
+            maximum: 180.0
+            minimum: -180.0
+          - type: 'null'
+          title: Longitude
+      additionalProperties: false
+      type: object
+      required:
+      - business_name
+      - manager_name
+      - phone
+      - password
+      - address
+      title: RegisterClientIn
+    ResendIn:
+      properties:
+        challenge_token:
+          type: string
+          title: Challenge Token
+      additionalProperties: false
+      type: object
+      required:
+      - challenge_token
+      title: ResendIn
+    Role:
+      type: string
+      enum:
+      - admin
+      - manager
+      - delivery_agent
+      - client
+      title: Role
+    SalesSummaryOut:
+      properties:
+        delivery_count:
+          type: integer
+          title: Delivery Count
+        revenue:
+          type: integer
+          title: Revenue
+        collected:
+          type: integer
+          title: Collected
+        outstanding:
+          type: integer
+          title: Outstanding
+        discounts:
+          type: integer
+          title: Discounts
+        quantity:
+          type: integer
+          title: Quantity
+        active_clients:
+          type: integer
+          title: Active Clients
+        new_clients:
+          type: integer
+          title: New Clients
+      type: object
+      required:
+      - delivery_count
+      - revenue
+      - collected
+      - outstanding
+      - discounts
+      - quantity
+      - active_clients
+      - new_clients
+      title: SalesSummaryOut
+    StockMovementIn:
+      properties:
+        product_id:
+          type: string
+          format: uuid
+          title: Product Id
+        movement_type:
+          $ref: '#/components/schemas/StockMovementType'
+        quantity:
+          type: integer
+          maximum: 100000.0
+          minimum: 1.0
+          title: Quantity
+        reason:
+          anyOf:
+          - type: string
+            maxLength: 300
+          - type: 'null'
+          title: Reason
+      additionalProperties: false
+      type: object
+      required:
+      - product_id
+      - movement_type
+      - quantity
+      title: StockMovementIn
+    StockMovementOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        product_id:
+          type: string
+          format: uuid
+          title: Product Id
+        movement_type:
+          $ref: '#/components/schemas/StockMovementType'
+        quantity:
+          type: integer
+          title: Quantity
+        agent_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Agent Id
+        reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Reason
+        created_by:
+          type: string
+          format: uuid
+          title: Created By
+        created_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Created At
+      type: object
+      required:
+      - id
+      - product_id
+      - movement_type
+      - quantity
+      - agent_id
+      - reason
+      - created_by
+      - created_at
+      title: StockMovementOut
+    StockMovementResultOut:
+      properties:
+        movement:
+          $ref: '#/components/schemas/StockMovementOut'
+        product:
+          $ref: '#/components/schemas/ProductStaffOut'
+      type: object
+      required:
+      - movement
+      - product
+      title: StockMovementResultOut
+    StockMovementType:
+      type: string
+      enum:
+      - in
+      - out
+      - return
+      - loss
+      - adjustment_plus
+      - adjustment_minus
+      title: StockMovementType
+    TemporaryPasswordOut:
+      properties:
+        temporary_password:
+          type: string
+          title: Temporary Password
+      type: object
+      required:
+      - temporary_password
+      title: TemporaryPasswordOut
+    TokenOut:
+      properties:
+        access_token:
+          type: string
+          title: Access Token
+        refresh_token:
+          type: string
+          title: Refresh Token
+        token_type:
+          type: string
+          title: Token Type
+          default: bearer
+        expires_in:
+          type: integer
+          title: Expires In
+        must_change_password:
+          type: boolean
+          title: Must Change Password
+      type: object
+      required:
+      - access_token
+      - refresh_token
+      - expires_in
+      - must_change_password
+      title: TokenOut
+    TopDepotPointsOut:
+      properties:
+        criterion:
+          type: string
+          title: Criterion
+        most_profitable:
+          anyOf:
+          - $ref: '#/components/schemas/DepotPointStatOut'
+          - type: 'null'
+        ranking:
+          items:
+            $ref: '#/components/schemas/DepotPointStatOut'
+          type: array
+          title: Ranking
+      type: object
+      required:
+      - criterion
+      - most_profitable
+      - ranking
+      title: TopDepotPointsOut
+    TotpConfirmIn:
+      properties:
+        code:
+          type: string
+          maxLength: 6
+          minLength: 6
+          pattern: ^\d{6}$
+          title: Code
+      additionalProperties: false
+      type: object
+      required:
+      - code
+      title: TotpConfirmIn
+    TotpDisableIn:
+      properties:
+        password:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Password
+        code:
+          type: string
+          maxLength: 6
+          minLength: 6
+          pattern: ^\d{6}$
+          title: Code
+      additionalProperties: false
+      type: object
+      required:
+      - password
+      - code
+      title: TotpDisableIn
+    TotpEnrollOut:
+      properties:
+        secret:
+          type: string
+          title: Secret
+        provisioning_uri:
+          type: string
+          title: Provisioning Uri
+      type: object
+      required:
+      - secret
+      - provisioning_uri
+      title: TotpEnrollOut
+    TwoFactorIn:
+      properties:
+        challenge_token:
+          type: string
+          title: Challenge Token
+        code:
+          type: string
+          maxLength: 6
+          minLength: 6
+          pattern: ^\d{6}$
+          title: Code
+      additionalProperties: false
+      type: object
+      required:
+      - challenge_token
+      - code
+      title: TwoFactorIn
+    TwoFactorMethod:
+      type: string
+      enum:
+      - otp
+      - totp
+      title: TwoFactorMethod
+    UserCreateIn:
+      properties:
+        full_name:
+          type: string
+          maxLength: 150
+          minLength: 2
+          title: Full Name
+        phone:
+          type: string
+          maxLength: 20
+          minLength: 8
+          title: Phone
+        email:
+          anyOf:
+          - type: string
+            format: email
+          - type: 'null'
+          title: Email
+        role:
+          $ref: '#/components/schemas/Role'
+        zone_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Zone Id
+        vehicle:
+          anyOf:
+          - type: string
+            maxLength: 100
+          - type: 'null'
+          title: Vehicle
+        monthly_target:
+          type: integer
+          maximum: 1000000000000.0
+          minimum: 0.0
+          title: Monthly Target
+          default: 0
+      additionalProperties: false
+      type: object
+      required:
+      - full_name
+      - phone
+      - role
+      title: UserCreateIn
+    UserCreatedOut:
+      properties:
+        user:
+          $ref: '#/components/schemas/UserOut'
+        agent:
+          anyOf:
+          - $ref: '#/components/schemas/AgentOut'
+          - type: 'null'
+        temporary_password:
+          type: string
+          title: Temporary Password
+      type: object
+      required:
+      - user
+      - temporary_password
+      title: UserCreatedOut
+    UserOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        phone:
+          type: string
+          title: Phone
+        email:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Email
+        full_name:
+          type: string
+          title: Full Name
+        role:
+          $ref: '#/components/schemas/Role'
+        status:
+          $ref: '#/components/schemas/UserStatus'
+        must_change_password:
+          type: boolean
+          title: Must Change Password
+        totp_enabled:
+          type: boolean
+          title: Totp Enabled
+        last_login_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Last Login At
+        created_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Created At
+      type: object
+      required:
+      - id
+      - phone
+      - email
+      - full_name
+      - role
+      - status
+      - must_change_password
+      - totp_enabled
+      - last_login_at
+      - created_at
+      title: UserOut
+    UserStatus:
+      type: string
+      enum:
+      - active
+      - pending
+      - blocked
+      title: UserStatus
+    UserUpdateIn:
+      properties:
+        full_name:
+          anyOf:
+          - type: string
+            maxLength: 150
+            minLength: 2
+          - type: 'null'
+          title: Full Name
+        phone:
+          anyOf:
+          - type: string
+            maxLength: 20
+            minLength: 8
+          - type: 'null'
+          title: Phone
+        email:
+          anyOf:
+          - type: string
+            format: email
+          - type: 'null'
+          title: Email
+      additionalProperties: false
+      type: object
+      title: UserUpdateIn
+    ZoneIn:
+      properties:
+        name:
+          type: string
+          maxLength: 100
+          minLength: 2
+          title: Name
+        description:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Description
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      title: ZoneIn
+    ZoneOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        name:
+          type: string
+          title: Name
+        description:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Description
+      type: object
+      required:
+      - id
+      - name
+      - description
+      title: ZoneOut
+    ZoneUpdateIn:
+      properties:
+        name:
+          anyOf:
+          - type: string
+            maxLength: 100
+            minLength: 2
+          - type: 'null'
+          title: Name
+        description:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Description
+      additionalProperties: false
+      type: object
+      title: ZoneUpdateIn
+    ErrorResponse:
+      type: object
+      title: ErrorResponse
+      required:
+      - error
+      properties:
+        error:
+          type: object
+          required:
+          - code
+          - message
+          properties:
+            code:
+              type: string
+              examples:
+              - validation_error
+            message:
+              type: string
+              examples:
+              - Données invalides
+            details:
+              description: Informations complémentaires (liste de champs en erreur, délai de réessai...).
+  securitySchemes:
+    HTTPBearer:
+      type: http
+      description: Jeton d'accès obtenu après la 2FA
+      scheme: bearer
+tags:
+- name: Authentification
+  description: Connexion en deux étapes, jetons, mot de passe, TOTP, auto-inscription client.
+- name: Utilisateurs et agents
+  description: Gestion des comptes (blocage, réinitialisations) et des agents livreurs.
+- name: Référentiels
+  description: Zones de livraison et catalogue de produits.
+- name: Clients
+  description: Clients (bars, restaurants...) et leurs points de dépôt géolocalisés.
+- name: Commandes
+  description: 'Cycle de vie d''une commande : création, confirmation, affectation, annulation.'
+- name: Livraisons et paiements
+  description: Enregistrement des dépôts par les agents (idempotent) et des paiements associés.
+- name: Stock
+  description: Mouvements de stock.
+- name: Tableau de bord
+  description: Indicateurs, classements, ventes par catégorie et carte des dépôts.
+- name: Audit
+  description: Journal d'audit des actions sensibles.
+- name: Santé
+  description: Sondes de disponibilité (sans authentification).
+servers:
+- url: http://localhost:8000
+  description: Développement local
